@@ -7,6 +7,43 @@
 
 html {
   scroll-behavior: smooth;
+  /* Font size responsivo para melhor escala em diferentes dispositivos */
+  font-size: 16px;
+}
+
+/* Mobile: fontes menores para melhor aproveitamento de espaço */
+@media (max-width: 640px) {
+  html {
+    font-size: 14px;
+  }
+}
+
+/* Tablets: tamanho intermediário */
+@media (min-width: 641px) and (max-width: 1024px) {
+  html {
+    font-size: 15px;
+  }
+}
+
+/* Large desktops: fontes maiores para melhor legibilidade */
+@media (min-width: 1920px) {
+  html {
+    font-size: 18px;
+  }
+}
+
+/* Melhorias de toque para dispositivos móveis */
+@media (hover: none) and (pointer: coarse) {
+  /* Aumentar áreas de toque */
+  button, a, input, select, textarea {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  
+  /* Remover hover states em touch devices */
+  *:hover {
+    transition: none;
+  }
 }
 
 ::-webkit-scrollbar {

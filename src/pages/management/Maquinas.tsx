@@ -9,10 +9,18 @@ import CUDModal from '../../components/forms/CUDModal';
 import type { FormFieldConfig } from '../../components/forms/CUDModal';
 import type { Machine, MachineDTO } from '../../types';
 import { useNotification } from '../../components/system/NotificationSystem';
+import { dataCache, CACHE_KEYS } from '../../utils/dataCache';
 import { useButtonLock } from '../../hooks/useButtonLock';
 import { rateLimiter, strictRateLimiter } from '../../utils/rateLimiter';
+import ResponsiveGrid from '../../components/common/VirtualizedGrid';
 
 const Maquinas: React.FC = () => {
+  // Helper para gerar miniaturas em listas (mantém original em modais)
+  const getThumb = (url?: string, size: number = 96): string | undefined => {
+    if (!url) return url as any;
+    const sep = url.includes('?') ? '&' : '?';
+    return `${url}${sep}w=${size}&h=${size}&fit=crop`;
+  };
   console.log('Maquinas component is rendering');
 
   const notification = useNotification();
@@ -34,7 +42,6 @@ const Maquinas: React.FC = () => {
   const [machines, setMachines] = useState<Machine[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [selectedMachine, setSelectedMachine] = useState<Machine | null>(null);
-  const [loadingMachines, setLoadingMachines] = useState(true);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [showFormModal, setShowFormModal] = useState(false);
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create');
@@ -105,9 +112,42 @@ const Maquinas: React.FC = () => {
     }
   ];
 
-  const loadMachines = async () => {
+  const loadMachines = async (forceRefresh = false) => {
     try {
-      setLoadingMachines(true);
+      if (!forceRefresh) {
+        const cached = dataCache.get<any[]>(CACHE_KEYS.MACHINES, 3 * 60 * 1000);
+        if (cached) {
+          // Verificar se já está no formato esperado (possui "image" e "department")
+          const isMapped = Array.isArray(cached) && cached.length > 0 && cached[0] && (
+            typeof (cached[0] as any).image !== 'undefined' || typeof (cached[0] as any).department !== 'undefined'
+          );
+          if (isMapped) {
+            setMachines(cached as any[]);
+            return;
+          }
+          // Mapear dados crus do backend salvos via prefetch
+          const mappedFromCache = (cached || []).map((m: any) => ({
+            id: m.id,
+            name: m.name,
+            sector: typeof m.sector === 'object' ? m.sector?.id || '' : m.sector,
+            status: m.status || '',
+            oee: m.oee,
+            throughput: m.throughput,
+            lastMaintenance: m.lastMaintenance,
+            photo: m.photo,
+            serieNumber: m.serieNumber,
+            machineModel: 1,
+            department: typeof m.sector === 'object' ? m.sector?.name || '' : '',
+            model: `Modelo ${m.serieNumber}`,
+            efficiency: Math.round((m.oee || 0) * 100),
+            production: Math.round((m.throughput || 0) * 8),
+            image: m.photo
+          }));
+          dataCache.set(CACHE_KEYS.MACHINES, mappedFromCache);
+          setMachines(mappedFromCache);
+          return;
+        }
+      }
       const { data: machinePage } = await listMachines({ pageNumber: 0, pageSize: 100 });
       
       console.log('=== MÁQUINAS RETORNADAS DO BACKEND ===');
@@ -138,18 +178,19 @@ const Maquinas: React.FC = () => {
         production: Math.round(m.throughput * 8), // Simulação de produção diária
         image: m.photo
       }));
+      dataCache.set(CACHE_KEYS.MACHINES, mappedMachines);
       setMachines(mappedMachines);
     } catch (err) {
       console.error('Erro ao carregar máquinas:', err);
-    } finally {
-      setLoadingMachines(false);
     }
   };
 
   const loadEmployees = async () => {
     try {
-      const { data: empPage } = await listEmployees({ pageNumber: 0, pageSize: 100 });
-      const mappedEmployees = (empPage.content || []).map((e: any) => ({
+      // Tentar usar cache compartilhado de employees
+      const cached = dataCache.get<any[]>(CACHE_KEYS.EMPLOYEES, 3 * 60 * 1000);
+      const source = cached || (await listEmployees({ pageNumber: 0, pageSize: 100 })).data.content || [];
+      const mappedEmployees = (source || []).map((e: any) => ({
         id: e.id,
         name: e.name,
         photo: e.photo,
@@ -568,14 +609,15 @@ const Maquinas: React.FC = () => {
             </div>
           </div>
 
-          {/* Grid de Máquinas */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 notebook:grid-cols-3 desktop:grid-cols-4 gap-3 sm:gap-4 md:gap-6 notebook:gap-8">
-            {machines.map((machine) => {
+          {/* Grid de Máquinas com Virtualização */}
+          <ResponsiveGrid
+            items={machines}
+            enableVirtualization={machines.length > 20}
+            renderItem={(machine) => {
               const operadores = employees.filter(emp => emp.machineIds && emp.machineIds.includes(machine.id));
               return (
                 <div
-                  key={machine.id}
-                  className={`rounded-xl sm:rounded-2xl shadow-sm border p-4 sm:p-6 md:p-8 hover:shadow-lg transition-all duration-300 cursor-pointer ${
+                  className={`rounded-xl sm:rounded-2xl shadow-sm border p-4 sm:p-6 md:p-8 hover:shadow-lg transition-all duration-300 cursor-pointer h-full ${
                     isDarkMode ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"
                   }`}
                   onClick={() => handleOpenDetails(machine)}
@@ -583,11 +625,13 @@ const Maquinas: React.FC = () => {
                   <div className="flex items-start justify-between mb-6">
                     <div className="flex items-center gap-4">
                       <Avatar
-                        src={machine.image}
+                        src={getThumb(machine.image, 96)}
+                        alt={machine.name}
+                        imgProps={{ loading: 'lazy', decoding: 'async' }}
                         className={`w-16 h-16 border-4 shadow-lg ${
                           machine.status === 'Operando' ? 'border-green-400' :
-                          machine.status === 'Manutenção' ? 'border-yellow-400' :
-                          machine.status === 'Parada' ? 'border-red-400' : 'border-gray-300'
+                          machine.status === 'Parada' ? 'border-red-400' :
+                          'border-yellow-400'
                         }`}
                       />
                       <div>
@@ -609,7 +653,19 @@ const Maquinas: React.FC = () => {
                   <div className="mb-6">
                     <div className="flex flex-wrap gap-2 mb-4">
                       {operadores.length > 0 ? operadores.map(emp => (
-                        <Chip key={emp.id} label={emp.name.split(' ')[0]} avatar={<Avatar src={emp.photo} />} size="small" />
+                        <Chip 
+                          key={emp.id} 
+                          label={emp.name.split(' ')[0]} 
+                          avatar={
+                            <Avatar 
+                              src={getThumb(emp.photo, 40)} 
+                              alt={emp.name}
+                              sx={{ width: 24, height: 24 }}
+                              imgProps={{ loading: 'lazy', decoding: 'async' }}
+                            />
+                          } 
+                          size="small" 
+                        />
                       )) : <span className={`text-xs ${
                         isDarkMode ? "text-gray-400" : "text-gray-600"
                       }`}>Sem operador</span>}
@@ -702,8 +758,8 @@ const Maquinas: React.FC = () => {
                   </div>
                 </div>
               );
-            })}
-          </div>
+            }}
+          />
         </div>
         </main>
 
@@ -711,6 +767,7 @@ const Maquinas: React.FC = () => {
         <Dialog
           open={showDetailsModal}
           onClose={handleCloseDetails}
+          keepMounted
           maxWidth="md"
           fullWidth
         >

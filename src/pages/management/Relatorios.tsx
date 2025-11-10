@@ -4,7 +4,7 @@ import { Button, FormControl, InputLabel, Select, MenuItem } from '@mui/material
 import { FaChartLine, FaEye, FaFilter, FaIndustry, FaChartBar, FaChartPie, FaCog, FaPrint, FaShare, FaFileExport } from 'react-icons/fa';
 import { listMachines } from '../../services/machines';
 import { listEmployees } from '../../services/employees';
-import { generateGeneralReport, generateEmployeesReport, generateMachinesReport } from '../../services/reports';
+import { generateGeneralReport } from '../../services/reports';
 import { listSectors } from '../../services/sectors';
 import { listStock } from '../../services/stock';
 import type { Machine, Employee, Sector, Stock } from '../../types';
@@ -197,92 +197,6 @@ const Relatorios: React.FC = () => {
     if ('percentual' in item) return `${item.percentual}%`;
     if ('status' in item) return item.status;
     return 'Unidades';
-  };
-
-  const handleExport = async (format: string) => {
-    console.log(`Exportando relatório em ${format}`);
-
-    if (format === 'pdf') {
-      try {
-        setLoading(true);
-        let blob: Blob;
-        let filename: string;
-
-        // Escolher qual relatório gerar baseado na seleção
-        if (selectedReport === 'producao' || selectedReport === 'manutencao') {
-          // Relatório de máquinas
-          blob = await generateMachinesReport();
-          filename = `relatorio-maquinas-${new Date().toISOString().split('T')[0]}.pdf`;
-        } else if (selectedReport === 'eficiencia' || selectedReport === 'qualidade') {
-          // Relatório de funcionários
-          blob = await generateEmployeesReport();
-          filename = `relatorio-funcionarios-${new Date().toISOString().split('T')[0]}.pdf`;
-        } else {
-          // Relatório geral (padrão)
-          blob = await generateGeneralReport();
-          filename = `relatorio-geral-${new Date().toISOString().split('T')[0]}.pdf`;
-        }
-
-        // Criar URL do blob e fazer download
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = filename;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
-        
-        alert('Relatório PDF gerado com sucesso!');
-      } catch (err: any) {
-        console.error('Erro ao gerar relatório PDF:', err);
-        const errorMsg = err?.response?.data?.menssagem || err?.response?.data?.message || 'Erro desconhecido';
-        const statusCode = err?.response?.status || 'N/A';
-        alert(`Erro ao gerar relatório PDF (Status ${statusCode}):\n${errorMsg}\n\nO servidor pode estar processando a requisição. Tente novamente em alguns instantes.`);
-      } finally {
-        setLoading(false);
-      }
-    } else if (format === 'excel' || format === 'csv') {
-      // Exportar dados em formato tabular
-      try {
-        const data = getReportData();
-        const reportName = getReportTitle();
-        
-        // Criar conteúdo CSV
-        let csvContent = '';
-        
-        if (data.length > 0) {
-          // Cabeçalhos
-          const headers = Object.keys(data[0]);
-          csvContent = headers.join(',') + '\n';
-          
-          // Dados
-          data.forEach(item => {
-            const values = headers.map(header => {
-              const value = (item as any)[header];
-              return typeof value === 'string' ? `"${value}"` : value;
-            });
-            csvContent += values.join(',') + '\n';
-          });
-        }
-        
-        // Criar blob e download
-        const blob = new Blob([csvContent], { type: format === 'csv' ? 'text/csv;charset=utf-8;' : 'application/vnd.ms-excel' });
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `${reportName}-${new Date().toISOString().split('T')[0]}.${format}`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
-        
-        alert(`Relatório ${format.toUpperCase()} gerado com sucesso!`);
-      } catch (err) {
-        console.error(`Erro ao gerar relatório ${format}:`, err);
-        alert(`Erro ao gerar relatório ${format.toUpperCase()}`);
-      }
-    }
   };
 
   const getReportTitle = () => {
@@ -722,67 +636,6 @@ const Relatorios: React.FC = () => {
                     }`}
                   >
                     {loading ? 'Gerando...' : 'Gerar Relatório Geral (PDF)'}
-                  </Button>
-                </div>
-              </div>
-
-              <div className={`rounded-2xl shadow-sm border p-8 ${
-                isDarkMode ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"
-              }`}>
-                <h3 className={`text-2xl font-bold mb-8 flex items-center gap-3 ${
-                  isDarkMode ? "text-white" : "text-gray-900"
-                }`}>
-                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
-                    isDarkMode ? "bg-orange-900/30" : "bg-orange-100"
-                  }`}>
-                    <FaFileExport className={`text-2xl ${
-                      isDarkMode ? "text-orange-400" : "text-orange-600"
-                    }`} />
-                  </div>
-                  Exportar Dados (Excel/CSV)
-                </h3>
-                <div className="space-y-4">
-                  <Button
-                    variant="outlined"
-                    startIcon={loading ? null : <FaFileExport />}
-                    fullWidth
-                    onClick={() => handleExport('pdf')}
-                    disabled={loading}
-                    className={`rounded-xl py-4 font-semibold ${
-                      isDarkMode 
-                        ? "border-red-500 text-red-400 hover:bg-red-500 hover:text-white" 
-                        : "border-red-500 text-red-600 hover:bg-red-500 hover:text-white"
-                    }`}
-                  >
-                    {loading ? 'Gerando PDF...' : 'Exportar Gráfico como PDF'}
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    startIcon={<FaFileExport />}
-                    fullWidth
-                    onClick={() => handleExport('excel')}
-                    disabled={loading}
-                    className={`rounded-xl py-4 font-semibold ${
-                      isDarkMode 
-                        ? "border-green-500 text-green-400 hover:bg-green-500 hover:text-white" 
-                        : "border-green-500 text-green-600 hover:bg-green-500 hover:text-white"
-                    }`}
-                  >
-                    Exportar Excel
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    startIcon={<FaFileExport />}
-                    fullWidth
-                    onClick={() => handleExport('csv')}
-                    disabled={loading}
-                    className={`rounded-xl py-4 font-semibold ${
-                      isDarkMode 
-                        ? "border-blue-500 text-blue-400 hover:bg-blue-500 hover:text-white" 
-                        : "border-blue-500 text-blue-600 hover:bg-blue-500 hover:text-white"
-                    }`}
-                  >
-                    Exportar CSV
                   </Button>
                 </div>
               </div>

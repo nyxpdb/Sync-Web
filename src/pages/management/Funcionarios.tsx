@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { listEmployees, createEmployee, updateEmployee, deleteEmployee } from '../../services/employees';
 import { listMachines } from '../../services/machines';
 import { listAllocations } from '../../services/allocatedEmployeeMachine';
@@ -10,6 +10,8 @@ import type { FormFieldConfig } from '../../components/forms/CUDModal';
 import ImageUpload from '../../components/forms/ImageUploadSimple';
 import type { Employee, EmployeeDTO } from '../../types';
 import { useNotification } from '../../components/system/NotificationSystem';
+import { dataCache, CACHE_KEYS } from '../../utils/dataCache';
+import ResponsiveGrid from '../../components/common/VirtualizedGrid';
 
 // Interface estendida para o frontend com campos extras
 interface ExtendedEmployee extends Employee {
@@ -20,6 +22,12 @@ interface ExtendedEmployee extends Employee {
 }
 
 const Funcionarios: React.FC = () => {
+  // Helper para gerar miniaturas em listas (mantém original em modais)
+  const getThumb = (url?: string, size: number = 96): string | undefined => {
+    if (!url) return url as any;
+    const sep = url.includes('?') ? '&' : '?';
+    return `${url}${sep}w=${size}&h=${size}&fit=crop`;
+  };
   console.log('Funcionarios component is rendering');
   
   const notification = useNotification();
@@ -78,7 +86,21 @@ const Funcionarios: React.FC = () => {
     setShowFormModal(true);
   };
 
-  const loadEmployees = async () => {
+  const loadEmployees = useCallback(async (forceRefresh = false) => {
+    // Verificar cache primeiro (válido por 3 minutos)
+    if (!forceRefresh) {
+      const cachedEmployees = dataCache.get<any[]>(CACHE_KEYS.EMPLOYEES, 3 * 60 * 1000);
+      // Usar cache apenas se já estiver no formato estendido esperado
+      const isExtended = Array.isArray(cachedEmployees) && cachedEmployees.length > 0 &&
+        cachedEmployees[0] && typeof cachedEmployees[0].performance === 'number' && Array.isArray(cachedEmployees[0].machineIds);
+      if (isExtended) {
+        console.log('[Funcionarios] Usando dados do cache (ExtendedEmployee)');
+        setEmployees(cachedEmployees as ExtendedEmployee[]);
+        return;
+      }
+    }
+
+    console.log('[Funcionarios] Buscando dados da API...');
     const { data: empPage } = await listEmployees({ pageNumber: 0, pageSize: 100 });
     const { data: allocationsPage } = await listAllocations({ pageNumber: 0, pageSize: 1000 }).catch(() => ({ data: { content: [] } }));
     const allocations = allocationsPage.content || [];
@@ -110,8 +132,11 @@ const Funcionarios: React.FC = () => {
         employeeID: e.employeeID
       };
     });
+    
+    // Armazenar no cache já no formato estendido
+    dataCache.set(CACHE_KEYS.EMPLOYEES, mappedEmployees);
     setEmployees(mappedEmployees);
-  };
+  }, []);
 
   const handleDeleteEmployee = async () => {
     if (selectedEmployee) {
@@ -134,8 +159,9 @@ const Funcionarios: React.FC = () => {
           await deleteEmployee(selectedEmployee.id);
           console.log('Funcionário deletado com sucesso');
           
-          // Recarregar lista
-          await loadEmployees();
+          // Invalidar cache e recarregar lista
+          dataCache.invalidate(CACHE_KEYS.EMPLOYEES);
+          await loadEmployees(true);
           setSelectedEmployee(null);
           setShowEmployeeModal(false);
           notification.success('Funcionário removido com sucesso!', 'Sucesso');
@@ -262,8 +288,9 @@ const Funcionarios: React.FC = () => {
         
         const response = await createEmployee(dto);
         console.log('Funcionário criado com sucesso:', response.headers?.location);
-        // Recarregar lista
-        await loadEmployees();
+        // Invalidar cache e recarregar lista
+        dataCache.invalidate(CACHE_KEYS.EMPLOYEES);
+        await loadEmployees(true);
         notification.success('Funcionário criado com sucesso!', 'Sucesso');
       } else {
         console.log('Editando funcionário:', selectedEmployeeForEdit?.id);
@@ -272,8 +299,9 @@ const Funcionarios: React.FC = () => {
         if (originalEmployee) {
           await updateEmployee(originalEmployee.id, dto);
           console.log('Funcionário atualizado com sucesso');
-          // Recarregar lista
-          await loadEmployees();
+          // Invalidar cache e recarregar lista
+          dataCache.invalidate(CACHE_KEYS.EMPLOYEES);
+          await loadEmployees(true);
           notification.success('Funcionário atualizado com sucesso!', 'Sucesso');
         } else {
           throw new Error('Funcionário não encontrado para edição');
@@ -330,14 +358,22 @@ const Funcionarios: React.FC = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        console.log('[Funcionarios] Carregando dados da API...');
+        console.log('[Funcionarios] Carregando dados...');
         // Buscar employees com alocações usando a função loadEmployees
         await loadEmployees();
         
-        // Buscar máquinas
-        const { data: machPage } = await listMachines({ pageNumber: 0, pageSize: 100 });
-        console.log('[Funcionarios] Machines page:', machPage);
-        setMachines(machPage.content || []);
+        // Buscar máquinas com cache (válido por 3 minutos)
+        const cachedMachines = dataCache.get(CACHE_KEYS.MACHINES, 3 * 60 * 1000);
+        if (cachedMachines) {
+          console.log('[Funcionarios] Usando máquinas do cache');
+          setMachines(cachedMachines as any[]);
+        } else {
+          console.log('[Funcionarios] Buscando máquinas da API...');
+          const { data: machPage } = await listMachines({ pageNumber: 0, pageSize: 100 });
+          const machines = machPage.content || [];
+          dataCache.set(CACHE_KEYS.MACHINES, machines);
+          setMachines(machines);
+        }
       } catch (err) {
         console.error('[Funcionarios] Falha ao carregar dados:', err);
       } finally {
@@ -345,7 +381,7 @@ const Funcionarios: React.FC = () => {
       }
     };
     fetchData();
-  }, []);
+  }, [loadEmployees]);
 
   const filteredEmployees = employees.filter((emp) => {
     const matchesSearch = emp.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -704,12 +740,13 @@ const Funcionarios: React.FC = () => {
             </div>
           </div>
 
-          {/* Grid de Funcionários */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
-            {filteredEmployees.map((employee) => (
+          {/* Grid de Funcionários com Virtualização */}
+          <ResponsiveGrid
+            items={filteredEmployees}
+            enableVirtualization={filteredEmployees.length > 20}
+            renderItem={(employee) => (
               <div
-                key={employee.id}
-                className={`rounded-2xl shadow-sm border p-8 hover:shadow-lg transition-all duration-300 cursor-pointer ${
+                className={`rounded-2xl shadow-sm border p-8 hover:shadow-lg transition-all duration-300 cursor-pointer h-full ${
                   isDarkMode ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"
                 }`}
                 onClick={() => handleCardClick(employee)}
@@ -717,9 +754,10 @@ const Funcionarios: React.FC = () => {
                 <div className="flex items-start justify-between mb-6">
                   <div className="flex items-center gap-4">
                     <Avatar 
-                      src={employee.photo} 
+                      src={getThumb(employee.photo, 96)} 
                       alt={employee.name}
                       sx={{ width: 64, height: 64 }}
+                      imgProps={{ loading: 'lazy', decoding: 'async' }}
                     />
                     <div>
                       <h3 className={`text-xl font-bold mb-2 ${
@@ -817,8 +855,8 @@ const Funcionarios: React.FC = () => {
                   </Button>
                 </div>
               </div>
-            ))}
-          </div>
+            )}
+          />
         </div>
       </main>
 
@@ -826,6 +864,7 @@ const Funcionarios: React.FC = () => {
       <Dialog
           open={showEmployeeModal}
           onClose={() => setShowEmployeeModal(false)}
+          keepMounted
           maxWidth="md"
           fullWidth
         >
@@ -836,7 +875,8 @@ const Funcionarios: React.FC = () => {
                   <div className="flex items-center gap-3">
                     <Avatar
                       src={selectedEmployee.photo}
-                      className="w-10 h-10"
+                      sx={{ width: 40, height: 40 }}
+                      imgProps={{ loading: 'lazy', decoding: 'async' }}
                     />
                     <div>
                       <h2 className="text-xl font-semibold">{selectedEmployee.name}</h2>
@@ -901,7 +941,17 @@ const Funcionarios: React.FC = () => {
                         const maquinas = machines.filter((maq: any) => selectedEmployee.machineIds.includes(maq.id));
                         if (maquinas.length === 0) return <span className="text-sm text-gray-800 font-medium">Nenhuma máquina associada.</span>;
                         return maquinas.map((maq: any) => (
-                          <Chip key={maq.id} label={maq.name} avatar={<Avatar src={maq.photo} />} />
+                          <Chip 
+                            key={maq.id} 
+                            label={maq.name} 
+                            avatar={
+                              <Avatar 
+                                src={getThumb(maq.photo, 40)} 
+                                sx={{ width: 24, height: 24 }} 
+                                imgProps={{ loading: 'lazy', decoding: 'async' }}
+                              />
+                            } 
+                          />
                         ));
                       })()}
                     </div>

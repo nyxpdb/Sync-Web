@@ -147,25 +147,27 @@ const CUDModal: React.FC<CUDModalProps> = ({
       onClose={onClose}
       maxWidth={maxWidth}
       fullWidth
+      fullScreen={typeof window !== 'undefined' && window.innerWidth < 768}
       PaperProps={{
         sx: {
-          borderRadius: '16px',
+          borderRadius: { xs: 0, md: '16px' },
           boxShadow: '0 20px 40px rgba(0,0,0,0.1)',
-          overflow: 'hidden'
+          overflow: 'hidden',
+          margin: { xs: 0, sm: '32px' }
         }
       }}
     >
       {/* Header com gradiente e ícone */}
       <div className="relative">
-        <div className="bg-gradient-to-br from-[var(--primary)] via-[var(--primary-dark)] to-[#e55a1a] p-6">
+        <div className="bg-gradient-to-br from-[var(--primary)] via-[var(--primary-dark)] to-[#e55a1a] p-4 sm:p-6">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="w-12 h-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
+            <div className="flex items-center gap-3 sm:gap-4">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 bg-white/20 rounded-xl flex items-center justify-center backdrop-blur-sm">
                 {getEntityIcon()}
               </div>
               <div>
-                <h2 className="text-2xl font-bold text-white">{title}</h2>
-                <p className="text-white/80 text-sm mt-1">
+                <h2 className="text-lg sm:text-xl md:text-2xl font-bold text-white">{title}</h2>
+                <p className="text-white/80 text-xs sm:text-sm mt-1 hidden sm:block">
                   {mode === 'create' || mode === 'add' 
                     ? `Adicionar novo ${getEntityTypeLabel().toLowerCase()}`
                     : `Editar ${getEntityTypeLabel().toLowerCase()} existente`
@@ -175,19 +177,17 @@ const CUDModal: React.FC<CUDModalProps> = ({
             </div>
             <button
               onClick={onClose}
-              className="w-8 h-8 bg-white/20 rounded-full flex items-center justify-center text-white hover:bg-white/30 transition-colors"
+              className="w-8 h-8 sm:w-10 sm:h-10 bg-white/20 rounded-full flex items-center justify-center text-white hover:bg-white/30 transition-colors flex-shrink-0"
             >
               <FaTimes />
             </button>
           </div>
         </div>
-        
-
       </div>
 
       {/* Conteúdo do formulário */}
-      <DialogContent className="p-8 pt-8">
-        <Paper elevation={0} className="bg-gray-50 rounded-xl p-6">
+      <DialogContent className="p-4 sm:p-6 md:p-8 pt-4 sm:pt-6 md:pt-8">
+        <Paper elevation={0} className="bg-gray-50 rounded-xl p-4 sm:p-6">
           <div className="space-y-6">
             {fields.map((field) => (
               <div key={field.name} className="relative">
@@ -218,26 +218,26 @@ const CUDModal: React.FC<CUDModalProps> = ({
       </DialogContent>
 
       {/* Ações */}
-      <DialogActions className="p-6 bg-gray-50">
-        <div className="flex gap-3 w-full justify-between">
+      <DialogActions className="p-4 sm:p-6 bg-gray-50">
+        <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full">
           <button
             onClick={onClose}
-            className="px-6 py-3 border-2 border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-100 transition-colors flex items-center gap-2"
+            className="w-full sm:w-auto px-4 sm:px-6 py-2.5 sm:py-3 border-2 border-gray-300 text-gray-700 rounded-lg font-medium hover:bg-gray-100 transition-colors flex items-center justify-center gap-2 text-sm sm:text-base"
           >
             <FaTimes />
-            Cancelar
+            <span>Cancelar</span>
           </button>
           <button
             onClick={handleSubmit}
             disabled={loading}
-            className="px-8 py-3 bg-gradient-to-r from-[var(--primary)] to-[var(--primary-dark)] text-white rounded-lg font-medium hover:shadow-lg transform hover:-translate-y-0.5 transition-all flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="w-full sm:w-auto px-6 sm:px-8 py-2.5 sm:py-3 bg-gradient-to-r from-[var(--primary)] to-[var(--primary-dark)] text-white rounded-lg font-medium hover:shadow-lg transform hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed text-sm sm:text-base"
           >
             {loading ? (
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
             ) : (
               <FaSave />
             )}
-            {getSubmitLabel()}
+            <span>{getSubmitLabel()}</span>
           </button>
         </div>
       </DialogActions>

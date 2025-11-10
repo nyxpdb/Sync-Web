@@ -13,6 +13,8 @@ import { listSectors, getSector, createSector, updateSector, deleteSector, type 
 import { listEmployees } from '../../services/employees';
 import type { Department, Sector, Employee } from '../../types';
 import { useNotification } from '../../components/system/NotificationSystem';
+import { dataCache, CACHE_KEYS } from '../../utils/dataCache';
+import ResponsiveGrid from '../../components/common/VirtualizedGrid';
 
 
 
@@ -112,9 +114,19 @@ const Departamentos: React.FC = () => {
   };
 
   // Carregar departamentos
-  const loadDepartments = async () => {
+  const loadDepartments = async (forceRefresh: boolean = false) => {
     try {
       setLoading(true);
+      // Cache por 3 minutos
+      if (!forceRefresh) {
+        const cached = dataCache.get<Department[]>(CACHE_KEYS.DEPARTMENTS, 3 * 60 * 1000);
+        if (cached) {
+          setDepartments(cached);
+          // Ainda assim calculamos contagens com cache de funcionários
+          await loadEmployeesAndCalculateCounts();
+          return;
+        }
+      }
       const response = await listDepartments({ pageSize: 1000, pageNumber: 0 });
       const depts = response.data.content || [];
       
@@ -125,6 +137,7 @@ const Departamentos: React.FC = () => {
       });
       console.log('================================');
       
+      dataCache.set(CACHE_KEYS.DEPARTMENTS, depts);
       setDepartments(depts);
       // Carregar funcionários para calcular contagens
       await loadEmployeesAndCalculateCounts();
@@ -176,7 +189,9 @@ const Departamentos: React.FC = () => {
       }
       
       setShowFormModal(false);
-      await loadDepartments(); // Recarregar lista
+      // Invalidar cache e recarregar
+      dataCache.invalidate(CACHE_KEYS.DEPARTMENTS);
+      await loadDepartments(true); // Recarregar lista
     } catch (error: any) {
       console.error('Erro ao salvar departamento:', error);
       console.error('Detalhes do erro:', {
@@ -486,7 +501,9 @@ const Departamentos: React.FC = () => {
           
           await deleteDepartment(selectedDepartment.id);
           setSelectedDepartment(null);
-          await loadDepartments();
+          // Invalidar cache e recarregar
+          dataCache.invalidate(CACHE_KEYS.DEPARTMENTS);
+          await loadDepartments(true);
           
           console.log('Departamento deletado com sucesso!');
           notification.success('Departamento removido com sucesso!', 'Sucesso');
@@ -709,10 +726,12 @@ const Departamentos: React.FC = () => {
             </div>
           </div>
 
-          {/* Grid de Departamentos */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {filteredDepartments.map((department) => (
-              <div key={department.id} className={`rounded-2xl shadow-sm border p-8 hover:shadow-lg transition-all duration-300 ${
+          {/* Grid de Departamentos com Virtualização */}
+          <ResponsiveGrid
+            items={filteredDepartments}
+            enableVirtualization={filteredDepartments.length > 20}
+            renderItem={(department) => (
+              <div className={`rounded-2xl shadow-sm border p-8 hover:shadow-lg transition-all duration-300 h-full ${
                 isDarkMode ? "bg-gray-800 border-gray-700" : "bg-white border-gray-200"
               }`}>
                 <div className="flex items-start justify-between mb-6">
@@ -795,14 +814,15 @@ const Departamentos: React.FC = () => {
                   Visualizar
                 </Button>
               </div>
-            ))}
-          </div>
+            )}
+          />
         </div>
       </main>
 
       <Dialog
           open={!!selectedDepartment}
           onClose={() => setSelectedDepartment(null)}
+          keepMounted
           maxWidth="md"
           fullWidth
         >

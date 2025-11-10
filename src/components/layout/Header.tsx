@@ -3,6 +3,11 @@
 import type React from "react"
 import { useState, useEffect, useRef } from "react"
 import { Link } from "react-router-dom"
+import { prefetch, CACHE_KEYS } from "../../utils/dataCache"
+import { listMachines } from "../../services/machines"
+import { listEmployees } from "../../services/employees"
+import { listDepartments } from "../../services/departments"
+import { listSectors } from "../../services/sectors"
 
 const getInitialTheme = (): boolean => {
   try {
@@ -160,18 +165,43 @@ const AuthenticatedHeader: React.FC = () => {
           <Link
             to="/departamentos"
             className={`transition-colors duration-200 ${isDarkMode ? "hover:text-blue-400" : "hover:text-[var(--primary)] hover:scale-105"}`}
+            onMouseEnter={async () => {
+              // Prefetch departamentos e setores
+              await Promise.all([
+                prefetch(CACHE_KEYS.DEPARTMENTS, async () => {
+                  const { data } = await listDepartments({ pageNumber: 0, pageSize: 100 })
+                  return data.content || []
+                }, 5 * 60 * 1000),
+                prefetch(CACHE_KEYS.SECTORS, async () => {
+                  const { data } = await listSectors({ pageNumber: 0, pageSize: 200 })
+                  return data.content || []
+                }, 5 * 60 * 1000)
+              ])
+            }}
           >
             Departamentos
           </Link>
           <Link
             to="/maquinas"
             className={`transition-colors duration-200 ${isDarkMode ? "hover:text-blue-400" : "hover:text-[var(--primary)] hover:scale-105"}`}
+            onMouseEnter={async () => {
+              await prefetch(CACHE_KEYS.MACHINES, async () => {
+                const { data } = await listMachines({ pageNumber: 0, pageSize: 100 })
+                return data.content || []
+              }, 5 * 60 * 1000)
+            }}
           >
             Máquinas
           </Link>
           <Link
             to="/funcionarios"
             className={`transition-colors duration-200 ${isDarkMode ? "hover:text-blue-400" : "hover:text-[var(--primary)] hover:scale-105"}`}
+            onMouseEnter={async () => {
+              await prefetch(CACHE_KEYS.EMPLOYEES, async () => {
+                const { data } = await listEmployees({ pageNumber: 0, pageSize: 100 })
+                return data.content || []
+              }, 5 * 60 * 1000)
+            }}
           >
             Funcionários
           </Link>

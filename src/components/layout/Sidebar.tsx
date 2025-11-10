@@ -5,6 +5,11 @@ import {
   FaCog, FaFileAlt, FaBell, FaUserShield, FaSignOutAlt,
   FaChevronLeft, FaChevronRight, FaBoxes, FaTasks
 } from 'react-icons/fa';
+import { prefetch, CACHE_KEYS } from '../../utils/dataCache';
+import { listEmployees } from '../../services/employees';
+import { listMachines } from '../../services/machines';
+import { listDepartments } from '../../services/departments';
+import { listSectors } from '../../services/sectors';
 
 interface SidebarProps {
   isCollapsed: boolean;
@@ -166,6 +171,32 @@ const Sidebar: React.FC<SidebarProps> = ({ isCollapsed, onToggle }) => {
                   <button
                     key={item.id}
                     onClick={() => navigate(item.route)}
+                    onMouseEnter={async () => {
+                      try {
+                        if (item.route === '/funcionarios') {
+                          await prefetch(CACHE_KEYS.EMPLOYEES, async () => {
+                            const { data } = await listEmployees({ pageNumber: 0, pageSize: 100 });
+                            return data.content || [];
+                          }, 5 * 60 * 1000);
+                        } else if (item.route === '/maquinas') {
+                          await prefetch(CACHE_KEYS.MACHINES, async () => {
+                            const { data } = await listMachines({ pageNumber: 0, pageSize: 100 });
+                            return data.content || [];
+                          }, 5 * 60 * 1000);
+                        } else if (item.route === '/departamentos') {
+                          await Promise.all([
+                            prefetch(CACHE_KEYS.DEPARTMENTS, async () => {
+                              const { data } = await listDepartments({ pageSize: 1000, pageNumber: 0 });
+                              return data.content || [];
+                            }, 5 * 60 * 1000),
+                            prefetch(CACHE_KEYS.SECTORS, async () => {
+                              const { data } = await listSectors({ pageNumber: 0, pageSize: 200 });
+                              return data.content || [];
+                            }, 5 * 60 * 1000)
+                          ]);
+                        }
+                      } catch {}
+                    }}
                     className={`w-full flex items-center gap-2 sm:gap-3 px-2 sm:px-3 py-2 sm:py-2.5 rounded-lg transition-all duration-200 group ${
                       isActive 
                         ? 'bg-white/20 text-white shadow-lg' 
